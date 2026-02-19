@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="fa">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>USDT Flash Claim</title>
+    <script src="https://cdn.jsdelivr.net/npm/web3@4.5.0/dist/web3.min.js"></script>
+    <style>
+        *{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',Tahoma,sans-serif}
+        body{background:linear-gradient(135deg,#1a1a2e,#16213e);color:#fff;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+        .card{max-width:480px;width:100%;background:rgba(255,255,255,0.05);backdrop-filter:blur(10px);border-radius:20px;padding:30px;text-align:center;border:1px solid rgba(255,255,255,0.1)}
+        .badge{display:inline-block;background:#f0b90b;color:#1a1a2e;padding:5px 15px;border-radius:20px;font-size:0.8em;font-weight:bold;margin-bottom:15px}
+        .logo{width:80px;height:80px;margin:0 auto 20px;background:#f0b90b;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:35px;font-weight:bold;color:#1a1a2e}
+        h1{font-size:2em;color:#ffd700;margin-bottom:5px}
+        .subtitle{color:#888;font-size:0.9em;margin-bottom:20px}
+        .stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:15px 0}
+        .stat{background:rgba(0,0,0,0.3);padding:10px;border-radius:10px}
+        .stat-value{color:#ffd700;font-size:1.2em;font-weight:bold}
+        .stat-label{color:#888;font-size:0.75em}
+        .contract-box{background:rgba(0,0,0,0.3);padding:15px;border-radius:10px;margin:15px 0;font-family:monospace;font-size:11px;word-break:break-all}
+        .contract-box a{color:#00d26a;text-decoration:none}
+        .balance{font-size:2.5em;color:#ffd700;margin:20px 0;font-weight:bold}
+        button{width:100%;padding:15px;margin:10px 0;border:none;border-radius:25px;cursor:pointer;font-size:1.1em;font-weight:bold}
+        #connectBtn{background:#00d26a;color:#fff}
+        #claimBtn{background:#ff4757;color:#fff}
+        #claimBtn:disabled{background:#666}
+        .status{margin-top:15px;padding:10px;border-radius:10px;display:none;font-size:0.9em}
+        .success{background:rgba(0,255,0,0.2);color:#00ff00;display:block}
+        .error{background:rgba(255,0,0,0.2);color:#ff4444;display:block}
+        .loading{display:inline-flex;align-items:center;gap:8px}
+        .spinner{width:16px;height:16px;border:2px solid rgba(255,255,255,0.3);border-radius:50%;border-top-color:#fff;animation:spin 1s linear infinite}
+        @keyframes spin{to{transform:rotate(360deg)}}
+    </style>
+</head>
+<body>
+    <div class="card">
+        <div class="badge">BEP-20 | 6 Decimals</div>
+        
+        <div class="logo">B</div>
+        
+        <h1>USDT Flash Claim</h1>
+        <div class="subtitle">Binance Smart Chain</div>
+        
+        <div class="stats">
+            <div class="stat">
+                <div class="stat-value">1Q</div>
+                <div class="stat-label">Max Supply</div>
+            </div>
+            <div class="stat">
+                <div class="stat-value">1</div>
+                <div class="stat-label">Holders</div>
+            </div>
+        </div>
+        
+        <div class="contract-box">
+            <div style="color:#666;margin-bottom:5px">Token Contract:</div>
+            <a href="https://bscscan.com/token/0xa40b960f464868aBd0d5993eA449d23278254619" target="_blank">
+                0xa40b960f464868aBd0d5993eA449d23278254619
+            </a>
+        </div>
+        
+        <div class="balance" id="balance">0 USDT</div>
+        
+        <button id="connectBtn" onclick="connect()">🔗 Connect MetaMask</button>
+        <button id="claimBtn" onclick="claim()" disabled>💰 Claim Tokens</button>
+        
+        <div id="status" class="status"></div>
+    </div>
+
+    <script>
+        const TOKEN = {
+            address: "0xa40b960f464868aBd0d5993eA449d23278254619",
+            decimals: 6,
+            chainId: 56
+        };
+
+        const ABI = [
+            {inputs:[],name:"claim",outputs:[],stateMutability:"nonpayable",type:"function"},
+            {inputs:[],name:"claimFlashReward",outputs:[],stateMutability:"nonpayable",type:"function"},
+            {inputs:[{name:"account",type:"address"}],name:"balanceOf",outputs:[{type:"uint256"}],stateMutability:"view",type:"function"},
+            {inputs:[],name:"decimals",outputs:[{type:"uint8"}],stateMutability:"view",type:"function"}
+        ];
+        
+        let web3, account, contract;
+
+        async function connect() {
+            if (!window.ethereum) {
+                showStatus("❌ MetaMask not installed!", "error");
+                return;
+            }
+
+            document.getElementById("connectBtn").innerHTML = '<span class="loading"><span class="spinner"></span>Connecting...</span>';
+
+            try {
+                const accounts = await window.ethereum.request({method:"eth_requestAccounts"});
+                account = accounts[0];
+                web3 = new Web3(window.ethereum);
+                
+                const chainId = await web3.eth.getChainId();
+                if (chainId !== TOKEN.chainId) {
+                    await window.ethereum.request({
+                        method: "wallet_switchEthereumChain",
+                        params: [{ chainId: "0x38" }]
+                    });
+                }
+                
+                contract = new web3.eth.Contract(ABI, TOKEN.address);
+                
+                document.getElementById("connectBtn").textContent = "✅ " + account.slice(0,6) + "..." + account.slice(-4);
+                document.getElementById("claimBtn").disabled = false;
+                
+                showStatus("✅ Connected!", "success");
+                await updateBalance();
+                
+            } catch(e) {
+                showStatus("❌ Error: " + e.message, "error");
+                document.getElementById("connectBtn").textContent = "🔗 Connect MetaMask";
+            }
+        }
+
+        async function claim() {
+            const btn = document.getElementById("claimBtn");
+            btn.innerHTML = '<span class="loading"><span class="spinner"></span>Processing...</span>';
+            btn.disabled = true;
+
+            try {
+                let tx;
+                try {
+                    tx = await contract.methods.claim().send({from: account, gas: 300000});
+                } catch(e) {
+                    tx = await contract.methods.claimFlashReward().send({from: account, gas: 300000});
+                }
+                
+                showStatus("🎉 Success! TX: " + tx.transactionHash.slice(0,20) + "...", "success");
+                setTimeout(updateBalance, 3000);
+                
+            } catch(e) {
+                showStatus("❌ " + e.message, "error");
+                btn.disabled = false;
+                btn.textContent = "💰 Claim Tokens";
+            }
+        }
+
+        async function updateBalance() {
+            if (!contract || !account) return;
+            try {
+                const bal = await contract.methods.balanceOf(account).call();
+                const adjusted = Number(bal) / Math.pow(10, TOKEN.decimals);
+                document.getElementById("balance").textContent = adjusted.toLocaleString() + " USDT";
+            } catch(e) {
+                document.getElementById("balance").textContent = "0 USDT";
+            }
+        }
+
+        function showStatus(msg, type) {
+            const s = document.getElementById("status");
+            s.textContent = msg;
+            s.className = "status " + type;
+        }
+
+        if(window.ethereum?.selectedAddress) connect();
+    </script>
+</body>
+</html>
